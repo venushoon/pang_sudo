@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --font: 'Jua', sans-serif;
+      --sky:  #E0F2FE;
+      --gold: #F59E0B;
+      --gold-dark: #B45309;
+      --ink:  #1E293B;
+      --white: #FFFFFF;
+      --radius-pill: 32px;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; margin: 0; padding: 0; }
+
+    body {
+      width: 100vw; height: 100dvh; overflow: hidden;
+      font-family: var(--font);
+      background: #BFDBFE;
+      user-select: none; touch-action: none;
+    }
+
+    /* ══ 하늘 배경 ══ */
+    .bg-sky {
+      position: absolute; inset: 0; z-index: 0;
+      background:
+        linear-gradient(180deg, #BFDBFE 0%, #E0F2FE 55%, #F0F9FF 100%);
+    }
+    /* 지도 격자 패턴 */
+    .bg-grid {
+      position: absolute; inset: 0; z-index: 1;
+      background-image:
+        linear-gradient(rgba(99,179,237,0.18) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(99,179,237,0.18) 1px, transparent 1px);
+      background-size: 36px 36px;
+    }
+    /* 떠다니는 구름 */
+    .cloud {
+      position: absolute; z-index: 2; pointer-events: none;
+      background: rgba(255,255,255,0.72);
+      border-radius: 50px;
+      animation: driftCloud linear infinite;
+    }
+    @keyframes driftCloud {
+      from { transform: translateX(110vw); }
+      to   { transform: translateX(-200px); }
+    }
+
+    /* ══ 글로벌 타이머 ══ */
+    #timer-unit {
+      position: absolute; top: env(safe-area-inset-top, 8px);
+      left: 50%; transform: translateX(-50%);
+      width: 82%; max-width: 480px; z-index: 400;
+      display: none; flex-direction: column; align-items: center; gap: 2px;
+    }
+    .timer-num {
+      font-size: 40px; line-height: 1; color: #1E3A5F;
+      text-shadow: 0 2px 0 rgba(255,255,255,0.8); letter-spacing: -1px;
+    }
+    .timer-track {
+      width: 100%; height: 14px; background: rgba(30,58,95,0.2);
+      border-radius: 8px; overflow: hidden;
+      box-shadow: inset 0 2px 4px rgba(0,0,0,0.15);
+    }
+    .timer-fill {
+      height: 100%; width: 100%; border-radius: 8px;
+      background: linear-gradient(90deg, #EF4444 0%, #FACC15 38%, #34D399 70%, #38BDF8 100%);
+      background-size: 480px; background-position: right;
+      transition: width 1s linear;
+    }
+    .blink { animation: blinkAnim 0.45s infinite; }
+    @keyframes blinkAnim { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+    /* ══ 메인 컨테이너 ══ */
+    #main-container {
+      display: flex; width: 100vw; height: 100%;
+      position: relative; z-index: 10;
+    }
+
+    /* ══ 플레이어 존 ══ */
+    .pzone {
+      flex: 1; height: 100%; position: relative;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: space-between;
+      overflow: hidden;
+      padding: 96px 6px 24px 6px;
+      border-right: 2px dashed rgba(99,179,237,0.35);
+    }
+    .pzone:last-child { border-right: none; }
+
+    .z0 { background: linear-gradient(180deg,rgba(255,237,213,0.45) 0%,rgba(254,252,232,0.2) 100%); --tc:#F97316; }
+    .z1 { background: linear-gradient(180deg,rgba(233,213,255,0.45) 0%,rgba(245,240,255,0.2) 100%); --tc:#A855F7; }
+    .z2 { background: linear-gradient(180deg,rgba(204,251,241,0.45) 0%,rgba(236,254,255,0.2) 100%); --tc:#14B8A6; }
+    .z3 { background: linear-gradient(180deg,rgba(220,252,231,0.45) 0%,rgba(240,253,244,0.2) 100%); --tc:#22C55E; }
+
+    /* 존 배경 대륙 아이콘 */
+    .zone-bg-icon {
+      position: absolute; bottom: 50px; left: 50%;
+      transform: translateX(-50%);
+      font-size: clamp(60px, 15vw, 100px);
+      opacity: 0.06; pointer-events: none; z-index: 0;
+      user-select: none;
+    }
+
+    /* ══ 질문 박스 ══ */
+    .q-box {
+      background: var(--white);
+      border: 3.5px solid var(--tc);
+      border-radius: 18px;
+      padding: 8px 16px 10px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.1), 0 2px 0 var(--tc);
+      z-index: 50; flex-shrink: 0;
+      display: flex; flex-direction: column; align-items: center; gap: 2px;
+      animation: floatQ 3.2s ease-in-out infinite;
+      min-width: 0; max-width: 95%;
+    }
+    @keyframes floatQ { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-7px)} }
+    .q-flag {
+      font-size: clamp(28px, 7vh, 46px);
+      line-height: 1;
+    }
+    .q-text {
+      font-size: clamp(13px, 3vh, 22px);
+      color: var(--ink); text-align: center;
+      word-break: keep-all; line-height: 1.25;
+    }
+    .q-hint {
+      font-size: clamp(10px, 2vh, 14px);
+      color: #94A3B8;
+    }
+
+    /* ══ 답 말풍선 (pill 형태) ══ */
+    .cap-pill {
+      position: absolute;
+      border-radius: var(--radius-pill);
+      display: flex; align-items: center; justify-content: center;
+      text-align: center;
+      font-family: var(--font);
+      font-weight: bold;
+      color: var(--ink);
+      cursor: pointer;
+      z-index: 40;
+      padding: 0 10px;
+      /* 크기는 JS에서 주입 */
+      /* 입체감 */
+      border: 2.5px solid rgba(255,255,255,0.85);
+      box-shadow:
+        inset 0 3px 8px rgba(255,255,255,0.55),
+        inset 0 -2px 4px rgba(0,0,0,0.08),
+        0 6px 16px rgba(0,0,0,0.14);
+      transition: transform 0.15s ease, opacity 0.15s ease;
+      /* 텍스트 중앙 fallback */
+      text-shadow: 0 1px 2px rgba(255,255,255,0.5);
+    }
+    .cap-pill:active { transform: scale(0.94); }
+
+    @keyframes pillShake {
+      0%,100%{transform:translateX(0)   scale(1)}
+      20%    {transform:translateX(-8px) scale(0.96)}
+      40%    {transform:translateX(8px)  scale(0.96)}
+      60%    {transform:translateX(-5px) scale(0.98)}
+      80%    {transform:translateX(5px)  scale(0.98)}
+    }
+    .pill-wrong {
+      animation: pillShake 0.38s ease forwards !important;
+      pointer-events: none !important;
+      opacity: 0.6 !important;
+    }
+
+    /* ══ FX 레이어 ══ */
+    .fx-layer {
+      position: absolute; inset: 0;
+      pointer-events: none; z-index: 200;
+    }
+    .fx-score {
+      position: absolute;
+      font-family: var(--font); font-weight: bold; font-size: 42px;
+      pointer-events: none;
+      animation: fxPop 0.85s ease-out forwards;
+    }
+    @keyframes fxPop {
+      0%   { transform: translate(-50%,0)     scale(0.4); opacity:0; }
+      18%  { transform: translate(-50%,-18px) scale(1.25); opacity:1; }
+      100% { transform: translate(-50%,-95px) scale(0.9); opacity:0; }
+    }
+
+    /* ══ HUD ══ */
+    .hud {
+      width: 96%; display: flex; gap: 5px; flex-shrink: 0; z-index: 50;
+    }
+    .hud-pill {
+      flex: 1; background: rgba(255,255,255,0.88);
+      border: 2px solid var(--tc); border-radius: 40px;
+      padding: 6px 8px; font-size: 13px; color: var(--ink);
+      text-align: center;
+      backdrop-filter: blur(4px);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+    }
+
+    /* ══ 셋업 오버레이 ══ */
+    #setup-overlay {
+      position: fixed; inset: 0; z-index: 1000;
+      background: linear-gradient(160deg, #E0F2FE 0%, #FEF3C7 100%);
+      display: flex; flex-direction: column;
+      align-items: center; overflow-y: auto;
+      padding: 16px 16px 30px;
+    }
+    .setup-logo {
+      width: 80px; height: 80px; border-radius: 24px;
+      background: linear-gradient(145deg, #F59E0B, #EF4444);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 46px; margin-top: 8px;
+      box-shadow: 0 8px 0 #B45309, 0 12px 20px rgba(245,158,11,0.35);
+    }
+    .setup-title {
+      font-size: 26px; color: #1E3A5F; margin: 10px 0 4px;
+      text-shadow: 0 2px 0 rgba(255,255,255,0.7);
+    }
+    .setup-sub {
+      font-size: 13px; color: #64748B; margin-bottom: 10px;
+    }
+    .opt-card {
+      width: 100%; max-width: 420px;
+      background: rgba(255,255,255,0.78);
+      backdrop-filter: blur(8px);
+      border-radius: 20px; padding: 12px 14px;
+      margin-top: 10px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.07);
+      border: 1.5px solid rgba(255,255,255,0.9);
+    }
+    .opt-label {
+      font-size: 14px; color: #64748B;
+      text-align: center; margin-bottom: 8px;
+    }
+    .btn-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(70px, 1fr));
+      gap: 7px;
+    }
+    .sel-btn {
+      padding: 12px 6px; font-size: 14px;
+      font-family: var(--font);
+      background: #F1F5F9; border: 2px solid #CBD5E1;
+      border-radius: 14px; cursor: pointer; color: #334155;
+      transition: all 0.14s; line-height: 1.3;
+    }
+    .sel-btn.on {
+      background: #0EA5E9; border-color: #0284C7;
+      color: #fff; box-shadow: 0 4px 0 #0369A1;
+      transform: translateY(-1px);
+    }
+    .start-btn {
+      width: 82%; max-width: 320px;
+      padding: 18px; font-size: 26px;
+      font-family: var(--font);
+      background: linear-gradient(135deg,#F59E0B,#EF4444);
+      color: #fff; border: none; border-radius: 50px;
+      box-shadow: 0 7px 0 #B45309, 0 10px 24px rgba(245,158,11,0.4);
+      cursor: pointer; margin: 22px 0 8px;
+      transition: all 0.1s;
+    }
+    .start-btn:active {
+      transform: translateY(4px);
+      box-shadow: 0 3px 0 #B45309;
+    }
+
+    /* ══ 결과 오버레이 ══ */
+    #result-overlay {
+      position: fixed; inset: 0; z-index: 1000;
+      background: linear-gradient(160deg,#E0F2FE 0%,#FEF3C7 100%);
+      display: none; flex-direction: column;
+      align-items: center; justify-content: center;
+      padding: 20px; overflow-y: auto;
+    }
+    .result-title {
+      font-size: 34px; color: #1E3A5F; margin-bottom: 6px;
+      text-shadow: 0 2px 0 rgba(255,255,255,0.7);
+    }
+    .result-cards {
+      display: flex; gap: 14px; flex-wrap: wrap;
+      justify-content: center; margin: 16px 0;
+    }
+    .r-card {
+      background: rgba(255,255,255,0.9);
+      border: 3.5px solid var(--tc);
+      border-radius: 22px; text-align: center;
+      width: 128px; padding: 14px 10px 12px;
+      position: relative; margin-top: 20px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.1);
+    }
+    .r-medal {
+      position: absolute; top: -20px; left: 50%;
+      transform: translateX(-50%);
+      font-size: 30px; line-height: 1;
+    }
+    .r-emoji { font-size: 48px; line-height: 1.1; }
+    .r-name  { font-size: 15px; color: var(--ink); margin: 5px 0 2px; }
+    .r-score { font-size: 28px; font-weight: bold; color: var(--ink); }
+    .r-correct { font-size: 12px; color: #64748B; margin-top: 2px; }
+
+    /* ══ 반응형 ══ */
+    @media (max-width: 600px) {
+      #main-container { flex-wrap: wrap; }
+      .players-1 .pzone { flex: 1 1 100%; height: 100%; border-right: none; }
+      .players-2 .pzone { flex: 1 1 50%; height: 100%; }
+      .players-2 .pzone:last-child { border-right: none; }
+      .players-3 .pzone              { flex: 1 1 50%; height: 50%; }
+      .players-3 .pzone:nth-child(2) { border-right: none; }
+      .players-3 .pzone:nth-child(3) { flex: 1 1 100%; height: 50%; border-right: none; }
+      .players-4 .pzone              { flex: 1 1 50%; height: 50%; }
+      .players-4 .pzone:nth-child(even) { border-right: none; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- 하늘 배경 -->
+<div class="bg-sky"></div>
+<div class="bg-grid"></div>
+<!-- 구름들 (JS에서 생성) -->
+
+<!-- ════════ 셋업 ════════ -->
+<div id="setup-overlay">
+  <div class="setup-logo">🌍</div>
+  <div class="setup-title">세계 수도 탐험대</div>
+  <div class="setup-sub">✈️ 날아다니는 수도 이름을 빠르게 터치하세요!</div>
+
+  <div class="opt-card">
+    <div class="opt-label">👥 탐험대원 수</div>
+    <div class="btn-row" data-group="pCount">
+      <button class="sel-btn on"  onclick="setOpt('pCount',1,this)">1명</button>
+      <button class="sel-btn"     onclick="setOpt('pCount',2,this)">2명</button>
+      <button class="sel-btn"     onclick="setOpt('pCount',3,this)">3명</button>
+      <button class="sel-btn"     onclick="setOpt('pCount',4,this)">4명</button>
+    </div>
+  </div>
+
+  <div class="opt-card">
+    <div class="opt-label">🗺️ 문제 수준</div>
+    <div class="btn-row" data-group="diff">
+      <button class="sel-btn on"  onclick="setOpt('diff','easy',this)">🌟<br>쉬움</button>
+      <button class="sel-btn"     onclick="setOpt('diff','mid',this)">🌟🌟<br>보통</button>
+      <button class="sel-btn"     onclick="setOpt('diff','hard',this)">🌟🌟🌟<br>어려움</button>
+    </div>
+  </div>
+
+  <div class="opt-card">
+    <div class="opt-label">🎈 선택지 개수</div>
+    <div class="btn-row" data-group="bCount">
+      <button class="sel-btn on"  onclick="setOpt('bCount',3,this)">3개</button>
+      <button class="sel-btn"     onclick="setOpt('bCount',4,this)">4개</button>
+      <button class="sel-btn"     onclick="setOpt('bCount',5,this)">5개</button>
+    </div>
+  </div>
+
+  <div class="opt-card">
+    <div class="opt-label">⏰ 탐험 시간</div>
+    <div class="btn-row" data-group="time">
+      <button class="sel-btn on"  onclick="setOpt('time',30,this)">30초</button>
+      <button class="sel-btn"     onclick="setOpt('time',60,this)">1분</button>
+      <button class="sel-btn"     onclick="setOpt('time',120,this)">2분</button>
+    </div>
+  </div>
+
+  <div class="opt-card">
+    <div class="opt-label">🔊 소리</div>
+    <div class="btn-row" data-group="sound">
+      <button class="sel-btn on"  onclick="setOpt('sound',true,this)">🔊 ON</button>
+      <button class="sel-btn"     onclick="setOpt('sound',false,this)">🔇 OFF</button>
+    </div>
+  </div>
+
+  <button class="start-btn" onclick="startGame()">✈️ 출발!</button>
+</div>
+
+<!-- ════════ 타이머 ════════ -->
+<div id="timer-unit">
+  <div class="timer-num" id="t-num">30</div>
+  <div class="timer-track"><div class="timer-fill" id="t-fill"></div></div>
+</div>
+
+<!-- ════════ 게임 영역 ════════ -->
+<div id="main-container"></div>
+
+<!-- ════════ 결과 ════════ -->
+<div id="result-overlay">
+  <div class="result-title">🏆 탐험 결과!</div>
+  <div class="result-cards" id="r-cards"></div>
+  <button class="start-btn" style="margin-top:10px;" onclick="resetGame()">🔄 다시 탐험!</button>
+</div>
+
+<script>
+/* ══════════════════════════════════════════════
+   세계 나라·수도 데이터
+   level 1=쉬움 / 2=보통 / 3=어려움
+══════════════════════════════════════════════ */
+const COUNTRIES = [
+  /* ─ Level 1: 매우 유명한 나라들 ─ */
+  { c:'일본',         k:'도쿄',          f:'🇯🇵', lv:1 },
+  { c:'프랑스',       k:'파리',          f:'🇫🇷', lv:1 },
+  { c:'영국',         k:'런던',          f:'🇬🇧', lv:1 },
+  { c:'미국',         k:'워싱턴 D.C.',   f:'🇺🇸', lv:1 },
+  { c:'중국',         k:'베이징',        f:'🇨🇳', lv:1 },
+  { c:'이탈리아',     k:'로마',          f:'🇮🇹', lv:1 },
+  { c:'독일',         k:'베를린',        f:'🇩🇪', lv:1 },
+  { c:'스페인',       k:'마드리드',      f:'🇪🇸', lv:1 },
+  { c:'러시아',       k:'모스크바',      f:'🇷🇺', lv:1 },
+  { c:'브라질',       k:'브라질리아',    f:'🇧🇷', lv:1 },
+  { c:'인도',         k:'뉴델리',        f:'🇮🇳', lv:1 },
+  { c:'한국',         k:'서울',          f:'🇰🇷', lv:1 },
+
+  /* ─ Level 2: 중간 난이도 ─ */
+  { c:'호주',         k:'캔버라',        f:'🇦🇺', lv:2 },
+  { c:'캐나다',       k:'오타와',        f:'🇨🇦', lv:2 },
+  { c:'멕시코',       k:'멕시코시티',    f:'🇲🇽', lv:2 },
+  { c:'이집트',       k:'카이로',        f:'🇪🇬', lv:2 },
+  { c:'태국',         k:'방콕',          f:'🇹🇭', lv:2 },
+  { c:'베트남',       k:'하노이',        f:'🇻🇳', lv:2 },
+  { c:'그리스',       k:'아테네',        f:'🇬🇷', lv:2 },
+  { c:'포르투갈',     k:'리스본',        f:'🇵🇹', lv:2 },
+  { c:'네덜란드',     k:'암스테르담',    f:'🇳🇱', lv:2 },
+  { c:'스위스',       k:'베른',          f:'🇨🇭', lv:2 },
+  { c:'쿠바',         k:'아바나',        f:'🇨🇺', lv:2 },
+  { c:'페루',         k:'리마',          f:'🇵🇪', lv:2 },
+  { c:'뉴질랜드',     k:'웰링턴',        f:'🇳🇿', lv:2 },
+  { c:'아르헨티나',   k:'부에노스아이레스', f:'🇦🇷', lv:2 },
+  { c:'터키',         k:'앙카라',        f:'🇹🇷', lv:2 },
+  { c:'이란',         k:'테헤란',        f:'🇮🇷', lv:2 },
+  { c:'인도네시아',   k:'자카르타',      f:'🇮🇩', lv:2 },
+  { c:'필리핀',       k:'마닐라',        f:'🇵🇭', lv:2 },
+
+  /* ─ Level 3: 어려운 나라들 ─ */
+  { c:'말레이시아',   k:'쿠알라룸푸르',  f:'🇲🇾', lv:3 },
+  { c:'몽골',         k:'울란바토르',    f:'🇲🇳', lv:3 },
+  { c:'스웨덴',       k:'스톡홀름',      f:'🇸🇪', lv:3 },
+  { c:'노르웨이',     k:'오슬로',        f:'🇳🇴', lv:3 },
+  { c:'덴마크',       k:'코펜하겐',      f:'🇩🇰', lv:3 },
+  { c:'핀란드',       k:'헬싱키',        f:'🇫🇮', lv:3 },
+  { c:'오스트리아',   k:'빈',            f:'🇦🇹', lv:3 },
+  { c:'체코',         k:'프라하',        f:'🇨🇿', lv:3 },
+  { c:'헝가리',       k:'부다페스트',    f:'🇭🇺', lv:3 },
+  { c:'폴란드',       k:'바르샤바',      f:'🇵🇱', lv:3 },
+  { c:'남아공',       k:'프리토리아',    f:'🇿🇦', lv:3 },
+  { c:'케냐',         k:'나이로비',      f:'🇰🇪', lv:3 },
+  { c:'모로코',       k:'라바트',        f:'🇲🇦', lv:3 },
+  { c:'칠레',         k:'산티아고',      f:'🇨🇱', lv:3 },
+  { c:'콜롬비아',     k:'보고타',        f:'🇨🇴', lv:3 },
+  { c:'파키스탄',     k:'이슬라마바드',  f:'🇵🇰', lv:3 },
+  { c:'사우디',       k:'리야드',        f:'🇸🇦', lv:3 },
+  { c:'우크라이나',   k:'키이우',        f:'🇺🇦', lv:3 },
+  { c:'싱가포르',     k:'싱가포르',      f:'🇸🇬', lv:3 },
+  { c:'루마니아',     k:'부쿠레슈티',    f:'🇷🇴', lv:3 },
+];
+
+/* ══════════════════════════════════════════════
+   난이도별 레벨 풀 + 속도
+══════════════════════════════════════════════ */
+const DIFF_CFG = {
+  easy: { lvs:[1],     speed:0.85 },
+  mid:  { lvs:[1,2],   speed:1.6  },
+  hard: { lvs:[1,2,3], speed:2.5  },
+};
+
+/* ══════════════════════════════════════════════
+   플레이어 캐릭터
+══════════════════════════════════════════════ */
+const ANIMALS = [
+  { emoji:'🐻', name:'곰돌이',
+    bgRgba:'rgba(251,191,36,0.82)',
+    tc:'#F97316', zClass:'z0', zIcon:'🌏' },
+  { emoji:'🐰', name:'토끼',
+    bgRgba:'rgba(192,132,252,0.82)',
+    tc:'#A855F7', zClass:'z1', zIcon:'🌍' },
+  { emoji:'🐱', name:'고양이',
+    bgRgba:'rgba(34,211,238,0.82)',
+    tc:'#14B8A6', zClass:'z2', zIcon:'🌎' },
+  { emoji:'🐶', name:'강아지',
+    bgRgba:'rgba(74,222,128,0.82)',
+    tc:'#22C55E', zClass:'z3', zIcon:'🗺️' },
+];
+
+/* ══════════════════════════════════════════════
+   전역 상태
+══════════════════════════════════════════════ */
+let opts = { pCount:1, diff:'easy', time:30, bCount:3, sound:true };
+let audioCtx     = null;
+let players      = [];
+let isActive     = false;
+let animId       = null;
+let timerID      = null;
+let timeLeft     = 30;
+let cachedDims   = {};
+
+/* ══ 구름 생성 ══ */
+function spawnClouds() {
+  document.querySelectorAll('.cloud').forEach(e=>e.remove());
+  const sizes = [
+    {w:90,h:28,dur:28,top:8},
+    {w:130,h:36,dur:42,top:18},
+    {w:70,h:22,dur:22,top:5},
+    {w:110,h:32,dur:35,top:25},
+    {w:80,h:26,dur:30,top:12},
+  ];
+  sizes.forEach((s,i) => {
+    const el = document.createElement('div');
+    el.className = 'cloud';
+    el.style.cssText = `
+      width:${s.w}px; height:${s.h}px;
+      top:${s.top}%;
+      animation-duration:${s.dur}s;
+      animation-delay:-${s.dur*i/sizes.length}s;
+    `;
+    document.body.insertBefore(el, document.body.firstChild);
+  });
+}
+spawnClouds();
+
+/* ══ 오디오 ══ */
+function unlockAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+  if (audioCtx.state==='suspended') audioCtx.resume();
+}
+function playTone(freq, dur, type='sine') {
+  if (!opts.sound || !audioCtx) return;
+  try {
+    const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+    o.type=type; o.frequency.setValueAtTime(freq,audioCtx.currentTime);
+    g.gain.setValueAtTime(0.1,audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime+dur);
+  } catch(e){}
+}
+
+/* ══ 셋업 UI ══ */
+function setOpt(key, val, el) {
+  unlockAudio();
+  opts[key] = val;
+  const grp = el.closest('[data-group]');
+  if (grp) grp.querySelectorAll('.sel-btn').forEach(b=>b.classList.remove('on'));
+  el.classList.add('on');
+}
+
+/* ══ 게임 시작 ══ */
+function startGame() {
+  unlockAudio();
+  cancelAnimationFrame(animId);
+  clearInterval(timerID);
+  isActive = false;
+
+  document.getElementById('setup-overlay').style.display = 'none';
+  document.getElementById('timer-unit').style.display    = 'flex';
+
+  const mc = document.getElementById('main-container');
+  mc.innerHTML = ''; mc.className = `players-${opts.pCount}`;
+  players=[]; cachedDims={}; timeLeft=opts.time;
+
+  for(let i=0;i<opts.pCount;i++){
+    const a = ANIMALS[i];
+    const p = { id:i, score:0, correct:0, country:null, answer:'', animal:a, bubbles:[] };
+    players.push(p);
+
+    const zone = document.createElement('div');
+    zone.className = `pzone ${a.zClass}`;
+    zone.style.setProperty('--tc', a.tc);
+    zone.innerHTML = `
+      <div class="zone-bg-icon">${a.zIcon}</div>
+      <div class="fx-layer" id="fx-${i}"></div>
+      <div class="q-box" id="q-${i}">
+        <span class="q-flag" id="qf-${i}">🌍</span>
+        <span class="q-text" id="qt-${i}">준비 중...</span>
+        <span class="q-hint">의 수도는?</span>
+      </div>
+      <div id="area-${i}" style="flex:1;width:100%;position:relative;z-index:30;"></div>
+      <div class="hud">
+        <div class="hud-pill">${a.emoji} ${a.name}</div>
+        <div class="hud-pill">⭐ <span id="sc-${i}">0</span></div>
+      </div>
+    `;
+    mc.appendChild(zone);
+  }
+
+  isActive = true;
+
+  /* 레이아웃 확정 후 치수 측정 */
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    players.forEach(p=>{
+      const area = document.getElementById(`area-${p.id}`);
+      if(area) cachedDims[p.id] = { w:area.offsetWidth, h:area.offsetHeight };
+      nextQuestion(p);
+    });
+    startTimer();
+    loop();
+  }));
+}
+
+/* ══ 타이머 ══ */
+function startTimer() {
+  const tNum  = document.getElementById('t-num');
+  const tFill = document.getElementById('t-fill');
+  tNum.className  = 'timer-num';
+  tNum.innerText  = timeLeft;
+  tFill.style.width = '100%';
+
+  timerID = setInterval(()=>{
+    if(!isActive){ clearInterval(timerID); return; }
+    timeLeft--;
+    tNum.innerText = timeLeft;
+    tFill.style.width = ((timeLeft/opts.time)*100)+'%';
+    if(timeLeft<=5){ tNum.classList.add('blink'); if(opts.sound) playTone(180,0.08,'sine'); }
+    if(timeLeft<=0){
+      clearInterval(timerID); isActive=false;
+      cancelAnimationFrame(animId);
+      if(opts.sound)[440,554,659,784].forEach((f,i)=>setTimeout(()=>playTone(f,0.6,'triangle'),i*120));
+      showResult();
+    }
+  },1000);
+}
+
+/* ══ 문제 생성 ══ */
+function getPool() {
+  const lvs = DIFF_CFG[opts.diff].lvs;
+  return COUNTRIES.filter(c=>lvs.includes(c.lv));
+}
+
+function nextQuestion(p) {
+  const pool = getPool();
+  const item = pool[Math.floor(Math.random()*pool.length)];
+  p.country = item;
+  p.answer  = item.k;
+
+  const qf = document.getElementById(`qf-${p.id}`);
+  const qt = document.getElementById(`qt-${p.id}`);
+  if(qf) qf.textContent = item.f;
+  if(qt) qt.textContent = item.c;
+
+  createPills(p);
+}
+
+/* ══ 말풍선(Pill) 생성 ══
+   · 고정 높이 52px, 너비 동적(텍스트 길이 기반)
+   · rgba() 배경으로 8자리 hex 미지원 환경 대응
+   · textContent로 도시 이름 주입
+   · style 개별 속성 할당 (cssText 미사용)
+══ */
+const PILL_H = 52;
+
+function pillWidth(text) {
+  /* 한글 1자 ≈ 18px, 영문/숫자 ≈ 11px + 양쪽 패딩 32px */
+  let w = 32;
+  for(const ch of text) w += /[\uAC00-\uD7A3]/.test(ch) ? 18 : 11;
+  return Math.min(Math.max(w, 88), 175);
+}
+
+function pillFontSize(text) {
+  const l = text.length;
+  return l<=3 ? 18 : l<=5 ? 16 : l<=7 ? 14 : 12;
+}
+
+function createPills(p) {
+  const area = document.getElementById(`area-${p.id}`);
+  if(!area) return;
+  area.innerHTML=''; p.bubbles=[];
+
+  const dim = cachedDims[p.id]||{ w:area.offsetWidth, h:area.offsetHeight };
+
+  /* 선택지: 정답 + 오답 */
+  const pool = getPool();
+  const allCaps = COUNTRIES.map(c=>c.k);
+  const choices = [p.answer];
+  let tries=0;
+  while(choices.length < opts.bCount && tries<400){
+    tries++;
+    const src = pool.length >= opts.bCount ? pool : COUNTRIES;
+    const w = src[Math.floor(Math.random()*src.length)].k;
+    if(!choices.includes(w)) choices.push(w);
+  }
+  choices.sort(()=>Math.random()-0.5);
+
+  const cfg = DIFF_CFG[opts.diff];
+
+  choices.forEach(val=>{
+    const pill = document.createElement('div');
+    pill.className = 'cap-pill';
+
+    const pw  = pillWidth(val);
+    const x   = Math.random() * Math.max(0, dim.w - pw);
+    const y   = dim.h + 20;
+    const fs  = pillFontSize(val);
+    const spd = (0.9 + Math.random()*0.6) * cfg.speed;
+
+    /* 개별 style 속성 (cssText 미사용) */
+    pill.style.width      = pw + 'px';
+    pill.style.height     = PILL_H + 'px';
+    pill.style.left       = x + 'px';
+    pill.style.top        = y + 'px';
+    pill.style.fontSize   = fs + 'px';
+    pill.style.lineHeight = PILL_H + 'px';  /* flex 미지원 fallback */
+    pill.style.background = p.animal.bgRgba;
+
+    /* 도시 이름 주입 */
+    pill.textContent = val;
+
+    pill.onpointerdown = (e)=>{ e.preventDefault(); handlePick(p, val, pill); };
+    area.appendChild(pill);
+
+    p.bubbles.push({ el:pill, x, y, pw, spd, wobble:Math.random()*Math.PI });
+  });
+}
+
+/* ══ 클릭 처리 ══ */
+function handlePick(p, val, el) {
+  if(!isActive) return;
+  const fx   = document.getElementById(`fx-${p.id}`);
+  if(!fx) return;
+
+  const r  = el.getBoundingClientRect();
+  const fr = fx.getBoundingClientRect();
+  const cx = r.left - fr.left + r.width/2;
+  const cy = r.top  - fr.top  + r.height/2;
+
+  if(val === p.answer){
+    /* 정답 */
+    p.score   += 10;
+    p.correct += 1;
+    playTone(880, 0.12, 'sine');
+    setTimeout(()=>playTone(1108,0.1,'sine'),100);
+    spawnFX(fx, cx, cy, p.animal.bgRgba, '✅ +10', '#16A34A', true);
+    p.bubbles = p.bubbles.filter(b=>b.el!==el);
+    el.remove();
+    nextQuestion(p);
+  } else {
+    /* 오답 */
+    p.score = Math.max(0, p.score-5);
+    playTone(200, 0.28, 'square');
+    spawnFX(fx, cx, cy, 'rgba(239,68,68,0.8)', '❌ -5', '#DC2626', false);
+    el.classList.add('pill-wrong');
+    el.style.pointerEvents='none';
+    setTimeout(()=>{
+      p.bubbles = p.bubbles.filter(b=>b.el!==el);
+      el.remove();
+      if(p.bubbles.length===0 && isActive) nextQuestion(p);
+    }, 420);
+  }
+
+  const sc = document.getElementById(`sc-${p.id}`);
+  if(sc) sc.innerText = p.score;
+}
+
+/* ══ 이펙트 ══ */
+function spawnFX(layer, x, y, color, text, textColor, correct) {
+  const s = document.createElement('div');
+  s.className='fx-score';
+  s.innerText=text;
+  s.style.left=x+'px'; s.style.top=y+'px'; s.style.color=textColor;
+  s.style.fontSize = '28px';
+  layer.appendChild(s);
+  setTimeout(()=>s.remove(), 870);
+
+  if(correct){
+    for(let i=0;i<10;i++){
+      const pt = document.createElement('div');
+      pt.style.cssText=`position:absolute;border-radius:50%;width:9px;height:9px;background:${color};left:${x}px;top:${y}px;pointer-events:none;`;
+      layer.appendChild(pt);
+      const angle=(Math.PI*2/10)*i, vel=4+Math.random()*5;
+      let cx=x,cy=y,op=1;
+      const step=()=>{
+        cx+=Math.cos(angle)*vel; cy+=Math.sin(angle)*vel; op-=0.055;
+        pt.style.left=cx+'px'; pt.style.top=cy+'px'; pt.style.opacity=op;
+        op>0?requestAnimationFrame(step):pt.remove();
+      };
+      step();
+    }
+  }
+}
+
+/* ══ 애니메이션 루프 ══ */
+function loop() {
+  if(!isActive) return;
+  for(const p of players){
+    const dim = cachedDims[p.id];
+    if(!dim) continue;
+    for(const b of p.bubbles){
+      b.y      -= b.spd;
+      b.wobble += 0.035;
+      b.el.style.top  = b.y + 'px';
+      b.el.style.left = (b.x + Math.sin(b.wobble)*10) + 'px';
+      /* 화면 위로 나가면 아래에서 재등장 */
+      if(b.y < -(PILL_H+10)){
+        b.y = dim.h + 20;
+        b.x = Math.random()*Math.max(0, dim.w-b.pw);
+        b.el.style.top  = b.y+'px';
+        b.el.style.left = b.x+'px';
+      }
+    }
+  }
+  animId = requestAnimationFrame(loop);
+}
+
+/* ══ 결과 ══ */
+function showResult() {
+  document.getElementById('timer-unit').style.display='none';
+
+  const sorted = [...players].sort((a,b)=>b.score-a.score);
+  const MEDALS = ['🥇','🥈','🥉'];
+
+  /* 동순위 계산 */
+  const ranks=[];
+  let cur=0;
+  sorted.forEach((p,i)=>{
+    if(i>0&&p.score<sorted[i-1].score) cur=i;
+    ranks.push(cur);
+  });
+
+  const rc = document.getElementById('r-cards');
+  rc.innerHTML='';
+  sorted.forEach((p,i)=>{
+    const medal = MEDALS[Math.min(ranks[i],2)];
+    const card  = document.createElement('div');
+    card.className='r-card';
+    card.style.setProperty('--tc', p.animal.tc);
+    card.innerHTML=`
+      <div class="r-medal">${medal}</div>
+      <div class="r-emoji">${p.animal.emoji}</div>
+      <div class="r-name">${p.animal.name}</div>
+      <div class="r-score">${p.score}점</div>
+      <div class="r-correct">정답 ${p.correct}개</div>
+    `;
+    rc.appendChild(card);
+  });
+
+  document.getElementById('result-overlay').style.display='flex';
+}
+
+/* ══ 다시 하기 ══ */
+function resetGame() {
+  cancelAnimationFrame(animId);
+  clearInterval(timerID);
+  isActive=false; players=[]; cachedDims={};
+
+  document.getElementById('result-overlay').style.display='none';
+  document.getElementById('setup-overlay').style.display='flex';
+  const mc=document.getElementById('main-container');
+  mc.innerHTML=''; mc.className='';
+}
+</script>
+</body>
+</html>
